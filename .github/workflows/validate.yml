@@ -20,42 +20,41 @@ jobs:
         typescript-version: [^4.0.0, ^5.0.0]
     runs-on: ubuntu-latest
     steps:
-      - name: 🛑 Cancel Previous Runs
+      - name: ð Cancel Previous Runs
         uses: styfle/cancel-workflow-action@0.10.0
 
-      - name: ⬇️ Checkout repo
+      - name: â¬ï¸ Checkout repo
         uses: actions/checkout@v3
 
-      - name: ⎔ Setup node
+      - name: â Setup node
         uses: actions/setup-node@v3
         with:
           node-version: ${{ matrix.node }}
 
-      - name: 📥 Download deps
+      - name: ð¥ Download deps
         uses: bahmutov/npm-install@v1
         with:
           useLockFile: false
 
-      - name: 🆃 Setup TypeScript
+      - name: ð Setup TypeScript
         run: npm i typescript@${{ matrix.typescript-version }}
 
-      - name: ▶️ Run validate script
+      - name: â¶ï¸ Run validate script
         run: npm run validate
 
-      - name: ⬆️ Upload coverage report
+      - name: â¬ï¸ Upload coverage report
         uses: codecov/codecov-action@v3
 
-  release:
+  build-release-artifact:
     needs: main
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
     if:
       ${{ github.repository == 'kentcdodds/eslint-config-kentcdodds' &&
       contains('refs/heads/main,refs/heads/beta,refs/heads/next,refs/heads/alpha',
       github.ref) && github.event_name == 'push' }}
     steps:
-      - name: 🛑 Cancel Previous Runs
-        uses: styfle/cancel-workflow-action@0.10.0
-
       - name: ⬇️ Checkout repo
         uses: actions/checkout@v3
 
@@ -64,13 +63,49 @@ jobs:
         with:
           node-version: 20
 
-      - name: 📥 Download deps
-        uses: bahmutov/npm-install@v1
+      - name: 📥 Install deps
+        run: npm install --ignore-scripts
+
+      - name: 🏗 Run build script
+        run: npm run build
+
+      - name: 📦 Upload package artifact
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
-          useLockFile: false
+          name: npm-package-dist
+          path: dist
+          if-no-files-found: error
+          retention-days: 1
+
+  release:
+    needs: build-release-artifact
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write # to be able to publish a GitHub release
+      issues: write # to be able to comment on released issues
+      pull-requests: write # to be able to comment on released pull requests
+    if:
+      ${{ github.repository == 'kentcdodds/eslint-config-kentcdodds' &&
+      contains('refs/heads/main,refs/heads/beta,refs/heads/next,refs/heads/alpha',
+      github.ref) && github.event_name == 'push' }}
+    steps:
+      - name: ⬇️ Checkout repo
+        uses: actions/checkout@v3
+
+      - name: ⎔ Setup node
+        uses: actions/setup-node@v3
+        with:
+          node-version: 20
+          registry-url: https://registry.npmjs.org
+
+      - name: 📦 Download package artifact
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          name: npm-package-dist
+          path: dist
 
       - name: 🚀 Release
-        uses: cycjimmy/semantic-release-action@v3
+        uses: cycjimmy/semantic-release-action@8e58d20d0f6c8773181f43eb74d6a05e3099571d # v3
         with:
           semantic_version: 18
           branches: |
